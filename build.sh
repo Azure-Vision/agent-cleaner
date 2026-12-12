@@ -1,7 +1,7 @@
 #!/bin/bash
 # 编译并打包成「清理大师.app」。
 #   ./build.sh              给本机用
-#   ./build.sh --release    同时支持 Apple 芯片和 Intel，并压缩成 CleanMaster.zip（需要完整的 Xcode）
+#   ./build.sh --release    同时支持 Apple 芯片和 Intel，并生成 CleanMaster.zip 和 CleanMaster.dmg（需要完整的 Xcode）
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -26,4 +26,10 @@ if [ "${1:-}" = "--release" ]; then
     rm -f CleanMaster.zip
     ditto -c -k --keepParent "$APP" CleanMaster.zip
     echo "完成：CleanMaster.zip"
+
+    mkdir "$TMP/dmg"
+    ditto "$APP" "$TMP/dmg/$APP"
+    ln -s /Applications "$TMP/dmg/Applications"
+    hdiutil create -quiet -ov -volname "清理大师" -srcfolder "$TMP/dmg" -format UDZO CleanMaster.dmg
+    echo "完成：CleanMaster.dmg"
 fi
