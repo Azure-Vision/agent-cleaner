@@ -1,3 +1,5 @@
+<img src="docs/icon.png" width="128" alt="清理大师图标">
+
 # 清理大师 · agent-cleaner
 
 一键清理 AI 编程助手留下的进程。macOS 14 及以上，Apple 芯片和 Intel 都支持。
