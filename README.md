@@ -12,9 +12,9 @@ Claude Code、Codex、Antigravity 这类助手干活时会开很多开发服务�
 
 **下载安装包：** [CleanMaster.dmg](https://github.com/Azure-Vision/agent-cleaner/releases/latest/download/CleanMaster.dmg)，打开后把「清理大师」拖进「应用程序」。
 
-App 没有经过苹果公证，所以第一次打开会被系统拦下。到「系统设置 › 隐私与安全性」，在页面下方点「仍要打开」，之后就正常了。
+App 由 Story Engine Inc. 签名，并经过苹果公证。
 
-**或者用命令安装**，不会被拦：
+**或者用命令安装：**
 
 ```bash
 curl -fsSL https://github.com/Azure-Vision/agent-cleaner/releases/latest/download/CleanMaster.zip -o /tmp/CleanMaster.zip && ditto -xk /tmp/CleanMaster.zip /Applications && open /Applications/清理大师.app
@@ -71,7 +71,7 @@ Claude、Codex、Gemini、Cursor、OpenCode、Copilot、Qwen、Amp、Kiro、Droi
 - `swift test` 跑测试（需要 Xcode）
 - `清理大师.app/Contents/MacOS/CleanMaster --scan` 在终端里只看不清
 - 设置环境变量 `CLEANMASTER_SCOPE=某目录` 后只认该目录里的进程，并假装过了一小时，用来安全地测试
-- `./build.sh --release` 打包发布用的 `CleanMaster.zip` 和 `CleanMaster.dmg`
+- `./build.sh --release` 打包发布用的 `CleanMaster.zip` 和 `CleanMaster.dmg`；签名和公证用到的环境变量见脚本开头
 
 ## 许可
 
