@@ -1,23 +1,14 @@
 import CleanCore
+import ServiceManagement
 import SwiftUI
 
 struct CleanMasterApp: App {
     @State private var model = Model()
 
     var body: some Scene {
-        Window("清理大师", id: "main") {
-            MainView(model: model)
-        }
-        .defaultSize(width: 720, height: 680)
-        .commands {
-            CommandGroup(after: .toolbar) {
-                Button("重新扫描") { Task { await model.refresh() } }.keyboardShortcut("r")
-                Button("查看清理记录") { model.openLog() }
-            }
-        }
-
+        // 只有状态栏图标：没有窗口，也不在程序坞出现（Info.plist 里的 LSUIElement）
         MenuBarExtra {
-            MenuPanel(model: model)
+            MainView(model: model)
         } label: {
             // 堆到 1 GB 以上才显示数字，平时只有图标
             if model.recommendedMemory > 1_073_741_824 {
@@ -30,56 +21,67 @@ struct CleanMasterApp: App {
     }
 }
 
-// MARK: 主窗口
+// MARK: 状态栏面板
 
 struct MainView: View {
     @Bindable var model: Model
-    @State private var confirming = false
-    @Environment(\.scenePhase) private var phase
+    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
         VStack(spacing: 0) {
-            header.padding(20)
+            header.padding(16)
             Divider()
             list
             Divider()
-            footer.padding(.horizontal, 20).padding(.vertical, 10)
+            footer.padding(.horizontal, 16).padding(.vertical, 8)
         }
-        .frame(minWidth: 600, minHeight: 460)
+        .frame(width: 460, height: 620)
         .task { await model.refresh() }
-        .onChange(of: phase) { _, now in if now == .active { Task { await model.refreshIfStale() } } }
-        .confirmationDialog("要结束 \(chosenSessions.count) 个 AI 助手会话的进程吗？", isPresented: $confirming) {
-            Button("结束并清理", role: .destructive) { Task { await model.cleanChosen() } }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text(chosenSessions.map(\.title).prefix(6).joined(separator: "\n") + "\n\n正在执行的任务会中断。只结束进程，不删除任何对话记录。")
+        // 每次点开面板都看一眼最新情况
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            launchAtLogin = SMAppService.mainApp.status == .enabled
+            Task { await model.refreshIfStale() }
         }
+    }
+
+    /// 结束会话会打断正在进行的任务，单独确认一次。
+    private func confirmSessions() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "要结束 \(chosenSessions.count) 个 AI 助手会话的进程吗？"
+        alert.informativeText = chosenSessions.map(\.title).prefix(6).joined(separator: "\n") + "\n\n正在执行的任务会中断。只结束进程，不删除任何对话记录。"
+        alert.addButton(withTitle: "结束并清理").hasDestructiveAction = true
+        alert.addButton(withTitle: "取消")
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     private var chosenSessions: [CleanItem] { model.chosenItems.filter { $0.kind == .session } }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.scan == nil ? "—" : Cleaner.format(model.chosenMemory))
-                    .font(.system(size: 40, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .font(.system(size: 32, weight: .semibold, design: .rounded)).monospacedDigit()
                     .contentTransition(.numericText())
-                Text(summary).foregroundStyle(.secondary).lineLimit(2)
+                Text(summary).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
-            Spacer()
+            HStack(spacing: 10) {
             Button { Task { await model.autoSelect() } } label: {
-                Text("自动勾选").font(.title3).frame(width: 90, height: 34)
+                Text("自动勾选").frame(maxWidth: .infinity)
             }
+            .controlSize(.large)
             .disabled(model.busy != nil)
             .help("只勾选清理后没有副作用的：没有页面、程序、终端或 AI 助手会话还在用。")
             Button {
-                if chosenSessions.isEmpty { Task { await model.cleanChosen() } } else { confirming = true }
+                if chosenSessions.isEmpty || confirmSessions() { Task { await model.cleanChosen() } }
             } label: {
-                Text(model.busy ?? "一键清理").font(.title3.weight(.semibold)).frame(width: 130, height: 34)
+                Text(model.busy ?? "一键清理").fontWeight(.semibold).frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
+            .controlSize(.large)
             .keyboardShortcut(.defaultAction)
             .disabled(model.busy != nil || model.chosenCount == 0)
+            }
         }
     }
 
@@ -114,20 +116,37 @@ struct MainView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 14) {
-            if model.swap.total > 0 {
-                Text("交换区已用 \(Cleaner.format(model.swap.used)) / \(Cleaner.format(model.swap.total))")
-                    .foregroundStyle(model.swap.used * 10 > model.swap.total * 9 ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                    .help("内存不够时系统会把数据换到磁盘。数值大说明电脑在硬撑，会变卡。")
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                if model.swap.total > 0 {
+                    Text("交换区 \(Cleaner.format(model.swap.used)) / \(Cleaner.format(model.swap.total))")
+                        .foregroundStyle(model.swap.used * 10 > model.swap.total * 9 ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                        .help("内存不够时系统会把数据换到磁盘。数值大说明电脑在硬撑，会变卡。")
+                }
+                Spacer()
+                if !model.lastClosedURLs.isEmpty {
+                    Button("恢复 \(model.lastClosedURLs.count) 个标签页") { model.reopenTabs() }.buttonStyle(.link)
+                }
+                Button("重新扫描") { Task { await model.refresh() } }.buttonStyle(.link).disabled(model.busy != nil)
             }
-            Spacer()
-            if !model.lastClosedURLs.isEmpty {
-                Button("恢复刚关闭的 \(model.lastClosedURLs.count) 个标签页") { model.reopenTabs() }
+            HStack {
+                Toggle("开机自动启动", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
+                    .toggleStyle(.checkbox)
+                Spacer()
+                Button("清理记录") { model.openLog() }.buttonStyle(.link)
+                Button("退出") { NSApp.terminate(nil) }.buttonStyle(.link)
             }
-            Button("清理记录") { model.openLog() }
-            Button("重新扫描") { Task { await model.refresh() } }.disabled(model.busy != nil)
         }
-        .buttonStyle(.link).font(.callout)
+        .font(.callout)
+    }
+
+    private func setLaunchAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            model.show("没能设置开机启动：\(error.localizedDescription)")
+        }
+        launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 }
 
@@ -271,48 +290,5 @@ struct TabRow: View {
             .padding(.leading, 4)
         }
         .toggleStyle(.checkbox)
-    }
-}
-
-// MARK: 菜单栏
-
-struct MenuPanel: View {
-    let model: Model
-    @Environment(\.openWindow) private var openWindow
-
-    private var caption: String {
-        let what = Model.count(model.recommended, model.tabs.filter(\.safe))
-        return what.isEmpty ? "很干净，没有需要清理的" : "可放心清理 " + what
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Cleaner.format(model.recommendedMemory)).font(.system(size: 28, weight: .semibold, design: .rounded)).monospacedDigit()
-                Text(model.message ?? caption)
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            ForEach(model.recommended.prefix(5)) { i in
-                HStack { Text(i.title).lineLimit(1); Spacer(); Text(Cleaner.format(i.memory)).monospacedDigit().foregroundStyle(.secondary) }
-                    .font(.callout)
-            }
-            Button { Task { await model.cleanRecommended() } } label: {
-                Text(model.busy ?? "一键清理").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent).controlSize(.large).disabled(model.busy != nil)
-            if model.scan?.chromeBlocked == true {
-                Button { Task { await model.repairChrome() } } label: { Text("Chrome 打不开？点这里修复").frame(maxWidth: .infinity) }
-                    .controlSize(.large).disabled(model.busy != nil)
-            }
-            Divider()
-            HStack {
-                Button("打开主窗口") { openWindow(id: "main"); NSApp.activate() }
-                Spacer()
-                Button("退出") { NSApp.terminate(nil) }
-            }
-            .buttonStyle(.link)
-        }
-        .padding(16).frame(width: 300)
-        .task { await model.refreshIfStale() }
     }
 }

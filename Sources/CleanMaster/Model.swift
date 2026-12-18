@@ -187,6 +187,8 @@ final class Model {
         } catch { message = error.localizedDescription }
     }
 
+    func show(_ text: String) { message = text }
+
     func isKept(_ i: CleanItem) -> Bool { keep.contains(i.keepKey) }
 
     func toggleKeep(_ i: CleanItem) async {

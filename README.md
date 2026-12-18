@@ -2,7 +2,7 @@
 
 # 清理大师 · agent-cleaner
 
-一键清理 AI 编程助手留下的进程。macOS 14 及以上，Apple 芯片和 Intel 都支持。
+一键清理 AI 编程助手留下的进程。只在状态栏常驻，不占程序坞，也没有窗口。macOS 14 及以上，Apple 芯片和 Intel 都支持。
 
 > A macOS menu bar app that finds and cleans up what AI coding agents leave behind: forgotten dev servers, headless browsers, orphaned MCP servers and stale Chrome tabs. It only pre-selects what is provably not in use. UI is in Chinese.
 
